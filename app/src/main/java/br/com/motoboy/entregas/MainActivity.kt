@@ -63,19 +63,26 @@ class MainActivity : Activity() {
             Color.WHITE
         )
 
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(backgroundColor)
-            addView(content)
-        }
-        setContentView(scroll)
+        showContent()
     }
 
-    private fun showForm() {
+    private fun showForm(
+        delivery: Delivery? = null,
+        finished: Boolean = false
+    ) {
         content.removeAllViews()
-        addText(content, "NOVO PEDIDO", 25, Color.WHITE, true)
+
+        addText(
+            content,
+            if (delivery == null) "NOVO PEDIDO" else "EDITAR PEDIDO",
+            25,
+            Color.WHITE,
+            true
+        )
         addSpace(content, 15)
 
         val orderInput = editField("Número da comanda")
+        orderInput.setText(delivery?.orderNumber ?: "")
         content.addView(orderInput)
 
         val sourceSpinner = Spinner(this)
@@ -85,15 +92,22 @@ class MainActivity : Activity() {
             android.R.layout.simple_spinner_dropdown_item,
             sources
         )
+        sourceSpinner.setSelection(
+            if (delivery?.source == "iFood") 1 else 0
+        )
         content.addView(sourceSpinner, fieldParams())
 
         val trackerInput = editField("Localizador iFood (8 dígitos)")
         trackerInput.inputType = InputType.TYPE_CLASS_NUMBER
+        trackerInput.setText(delivery?.tracker ?: "")
         content.addView(trackerInput)
 
         sourceSpinner.onItemSelectedListener =
             object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                override fun onNothingSelected(
+                    parent: android.widget.AdapterView<*>?
+                ) {}
+
                 override fun onItemSelected(
                     parent: android.widget.AdapterView<*>?,
                     view: View?,
@@ -108,11 +122,18 @@ class MainActivity : Activity() {
         val addressInput = editField("Endereço completo")
         addressInput.minLines = 2
         addressInput.gravity = Gravity.TOP
+        addressInput.setText(delivery?.address ?: "")
         content.addView(addressInput)
 
         val amountInput = editField("Valor a cobrar (ex.: 35,50)")
         amountInput.inputType =
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_FLAG_DECIMAL
+        if (delivery != null) {
+            amountInput.setText(
+                delivery.amount.toString().replace(".", ",")
+            )
+        }
         content.addView(amountInput)
 
         val drinkCheck = CheckBox(this).apply {
@@ -121,12 +142,17 @@ class MainActivity : Activity() {
             setTextColor(orangeColor)
             buttonTintList =
                 android.content.res.ColorStateList.valueOf(orangeColor)
+            isChecked = delivery?.hasDrink ?: false
         }
         content.addView(drinkCheck, fieldParams())
 
         addSpace(content, 12)
 
-        addButton(content, "SALVAR PEDIDO", greenColor) {
+        addButton(
+            content,
+            if (delivery == null) "SALVAR PEDIDO" else "SALVAR ALTERAÇÕES",
+            greenColor
+        ) {
             val order = orderInput.text.toString().trim()
             val source = sourceSpinner.selectedItem.toString()
             val tracker = trackerInput.text.toString().trim()
@@ -136,29 +162,62 @@ class MainActivity : Activity() {
             val amount = amountText.toDoubleOrNull()
 
             when {
-                order.isEmpty() -> toast("Informe o número da comanda.")
-                source == "iFood" && !tracker.matches(Regex("\\d{8}")) ->
+                order.isEmpty() ->
+                    toast("Informe o número da comanda.")
+
+                source == "iFood" &&
+                    !tracker.matches(Regex("\\d{8}")) ->
                     toast("O localizador do iFood deve ter 8 dígitos.")
-                address.isEmpty() -> toast("Informe o endereço completo.")
+
+                address.isEmpty() ->
+                    toast("Informe o endereço completo.")
+
                 amount == null || amount < 0 ->
                     toast("Informe um valor válido.")
+
                 else -> {
-                    val result = db.add(
-                        order, source, tracker, address,
-                        amount, drinkCheck.isChecked
-                    )
-                    if (result != -1L) {
-                        toast("Pedido salvo com sucesso!")
-                        showList(false)
+                    val success = if (delivery == null) {
+                        db.add(
+                            order,
+                            source,
+                            tracker,
+                            address,
+                            amount,
+                            drinkCheck.isChecked
+                        ) != -1L
                     } else {
-                        toast("Não foi possível salvar o pedido.")
+                        db.update(
+                            delivery.id,
+                            order,
+                            source,
+                            tracker,
+                            address,
+                            amount,
+                            drinkCheck.isChecked
+                        )
+                    }
+
+                    if (success) {
+                        toast(
+                            if (delivery == null)
+                                "Pedido salvo com sucesso!"
+                            else
+                                "Pedido atualizado com sucesso!"
+                        )
+                        showList(finished)
+                    } else {
+                        toast("Não foi possível salvar as informações.")
                     }
                 }
             }
         }
 
-        addButton(content, "VOLTAR", cardColor) {
-            showHome()
+        addButton(content, "CANCELAR", cardColor) {
+            if (delivery == null) {
+                showHome()
+            } else {
+                showList(finished)
+            }
         }
 
         showContent()
@@ -198,13 +257,49 @@ class MainActivity : Activity() {
             val sourceColor =
                 if (delivery.source == "iFood") orangeColor else greenColor
 
-            addText(
-                card,
-                "COMANDA ${delivery.orderNumber}",
-                21,
-                Color.WHITE,
-                true
+            val titleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            val title = TextView(this).apply {
+                text = "COMANDA ${delivery.orderNumber}"
+                textSize = 21f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            titleRow.addView(
+                title,
+                LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
             )
+
+            val editButton = Button(this).apply {
+                text = "✎"
+                textSize = 20f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setPadding(0, 0, 0, 0)
+                setBackgroundTintList(
+                    android.content.res.ColorStateList.valueOf(blueColor)
+                )
+                setOnClickListener {
+                    showForm(delivery, finished)
+                }
+            }
+
+            titleRow.addView(
+                editButton,
+                LinearLayout.LayoutParams(dp(48), dp(44))
+            )
+
+            card.addView(titleRow)
+
             addText(
                 card,
                 delivery.source.uppercase(Locale.getDefault()),
@@ -214,17 +309,41 @@ class MainActivity : Activity() {
             )
 
             if (delivery.tracker.isNotEmpty()) {
-                addText(card, "Localizador: ${delivery.tracker}", 14, Color.WHITE)
+                addText(
+                    card,
+                    "Localizador: ${delivery.tracker}",
+                    14,
+                    Color.WHITE
+                )
             }
 
-            addText(card, "Endereço: ${delivery.address}", 15, Color.WHITE)
+            addText(
+                card,
+                "Endereço: ${delivery.address}",
+                15,
+                Color.WHITE
+            )
+
             val money = NumberFormat.getCurrencyInstance(
                 Locale("pt", "BR")
             ).format(delivery.amount)
-            addText(card, "A cobrar: $money", 16, Color.WHITE, true)
+
+            addText(
+                card,
+                "A cobrar: $money",
+                16,
+                Color.WHITE,
+                true
+            )
 
             if (delivery.hasDrink) {
-                addText(card, "🥤 TEM BEBIDA", 15, orangeColor, true)
+                addText(
+                    card,
+                    "🥤 TEM BEBIDA",
+                    15,
+                    orangeColor,
+                    true
+                )
             }
 
             if (!finished) {
@@ -245,9 +364,11 @@ class MainActivity : Activity() {
         }
 
         addSpace(content, 8)
+
         addButton(content, "＋  ADICIONAR PEDIDO", blueColor) {
             showForm()
         }
+
         addButton(content, "VOLTAR AO INÍCIO", cardColor) {
             showHome()
         }
@@ -264,6 +385,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setBackgroundColor(cardColor)
             setSingleLine(hintText != "Endereço completo")
+
             if (hintText == "Endereço completo") {
                 inputType = InputType.TYPE_CLASS_TEXT or
                     InputType.TYPE_TEXT_FLAG_MULTI_LINE or
@@ -296,6 +418,7 @@ class MainActivity : Activity() {
             if (bold) typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(4), dp(5), dp(4), dp(5))
         }
+
         parent.addView(
             text,
             LinearLayout.LayoutParams(
@@ -337,16 +460,16 @@ class MainActivity : Activity() {
         )
     }
 
-private fun showContent() {
-    (content.parent as? ViewGroup)?.removeView(content)
+    private fun showContent() {
+        (content.parent as? ViewGroup)?.removeView(content)
 
-    val scroll = ScrollView(this).apply {
-        setBackgroundColor(backgroundColor)
-        addView(content)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(backgroundColor)
+            addView(content)
+        }
+
+        setContentView(scroll)
     }
-
-    setContentView(scroll)
-}
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()

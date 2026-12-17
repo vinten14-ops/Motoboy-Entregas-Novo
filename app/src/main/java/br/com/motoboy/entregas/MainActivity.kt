@@ -263,7 +263,7 @@ class MainActivity : Activity() {
             setHintTextColor(Color.LTGRAY)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setBackgroundColor(cardColor)
-            singleLine = hintText != "Endereço completo"
+            setSingleLine(hintText != "Endereço completo")
             if (hintText == "Endereço completo") {
                 inputType = InputType.TYPE_CLASS_TEXT or
                     InputType.TYPE_TEXT_FLAG_MULTI_LINE or

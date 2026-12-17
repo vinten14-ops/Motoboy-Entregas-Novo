@@ -110,4 +110,29 @@ class DeliveryDb(context: Context) :
             arrayOf(id.toString())
         )
     }
+    fun update(
+    id: Long,
+    orderNumber: String,
+    source: String,
+    tracker: String,
+    address: String,
+    amount: Double,
+    hasDrink: Boolean
+): Boolean {
+    val values = ContentValues().apply {
+        put("order_number", orderNumber)
+        put("source", source)
+        put("tracker", tracker)
+        put("address", address)
+        put("amount", amount)
+        put("has_drink", if (hasDrink) 1 else 0)
+    }
+
+    return writableDatabase.update(
+        "deliveries",
+        values,
+        "id = ?",
+        arrayOf(id.toString())
+    ) > 0
+}
 }

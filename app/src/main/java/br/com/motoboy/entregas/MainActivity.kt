@@ -337,13 +337,16 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun showContent() {
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(backgroundColor)
-            addView(content)
-        }
-        setContentView(scroll)
+private fun showContent() {
+    (content.parent as? ViewGroup)?.removeView(content)
+
+    val scroll = ScrollView(this).apply {
+        setBackgroundColor(backgroundColor)
+        addView(content)
     }
+
+    setContentView(scroll)
+}
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
